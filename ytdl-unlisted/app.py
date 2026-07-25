@@ -118,6 +118,16 @@ def create_app() -> Flask:
         except ScanConflictError as exc:
             return _scan_error_fragment(str(exc))
 
+        # For HTMX requests, return the scan-card fragment only (no <html>
+        # wrapper) so it swaps cleanly into #scan-result and HTMX can poll
+        # #scan-card in place. For non-HTMX POST, redirect to the full page.
+        if request.headers.get("HX-Request") == "true":
+            scan = store.get_scan(DB_PATH, scan_id)
+            scan["partial_reasons"] = _decode_partial(scan.get("partial_reasons", "[]"))
+            return render_template(
+                "scan_card.html", scan=scan, findings=[], errors=[],
+                partial_reasons=scan["partial_reasons"],
+            )
         return redirect(url_for("scan_view", scan_id=scan_id))
 
     @app.route("/scan/<scan_id>")
@@ -128,15 +138,11 @@ def create_app() -> Flask:
         scan["partial_reasons"] = _decode_partial(scan.get("partial_reasons", "[]"))
         findings = store.findings_for_scan(DB_PATH, scan_id)
         errors = store.list_scan_errors(DB_PATH, scan_id)
-        is_partial = request.headers.get("HX-Request") == "true"
-        if is_partial:
-            return render_template(
-                "scan.html", scan=scan, findings=findings, errors=errors,
-                partial_reasons=scan["partial_reasons"], partial=True,
-            )
+        # HTMX polls get the bare card fragment; full GET gets the page.
+        tmpl = "scan_card.html" if request.headers.get("HX-Request") == "true" else "scan.html"
         return render_template(
-            "scan.html", scan=scan, findings=findings, errors=errors,
-            partial_reasons=scan["partial_reasons"], partial=False,
+            tmpl, scan=scan, findings=findings, errors=errors,
+            partial_reasons=scan["partial_reasons"],
         )
 
     @app.route("/scan/<scan_id>/cancel", methods=["POST"])
@@ -149,9 +155,10 @@ def create_app() -> Flask:
         scan["partial_reasons"] = _decode_partial(scan.get("partial_reasons", "[]"))
         findings = store.findings_for_scan(DB_PATH, scan_id)
         errors = store.list_scan_errors(DB_PATH, scan_id)
+        tmpl = "scan_card.html" if request.headers.get("HX-Request") == "true" else "scan.html"
         return render_template(
-            "scan.html", scan=scan, findings=findings, errors=errors,
-            partial_reasons=scan["partial_reasons"], partial=True,
+            tmpl, scan=scan, findings=findings, errors=errors,
+            partial_reasons=scan["partial_reasons"],
         )
 
     @app.route("/scan/<scan_id>/export")
