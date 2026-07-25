@@ -109,7 +109,7 @@ def test_scan_end_to_end_dedup_and_ownership(
                              Ownership.MATCHED),
     }
     monkeypatch.setattr(
-        "validation.validate_video_id",
+        "scanner.validate_video_id",
         lambda vid, target, *a, **kw: results[vid],
     )
 

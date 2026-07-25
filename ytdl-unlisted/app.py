@@ -126,7 +126,7 @@ def create_app() -> Flask:
             scan["partial_reasons"] = _decode_partial(scan.get("partial_reasons", "[]"))
             return render_template(
                 "scan_card.html", scan=scan, findings=[], errors=[],
-                partial_reasons=scan["partial_reasons"],
+                error_groups=[], partial_reasons=scan["partial_reasons"],
             )
         return redirect(url_for("scan_view", scan_id=scan_id))
 
@@ -138,11 +138,12 @@ def create_app() -> Flask:
         scan["partial_reasons"] = _decode_partial(scan.get("partial_reasons", "[]"))
         findings = store.findings_for_scan(DB_PATH, scan_id)
         errors = store.list_scan_errors(DB_PATH, scan_id)
+        error_groups = _group_scan_errors(errors)
         # HTMX polls get the bare card fragment; full GET gets the page.
         tmpl = "scan_card.html" if request.headers.get("HX-Request") == "true" else "scan.html"
         return render_template(
             tmpl, scan=scan, findings=findings, errors=errors,
-            partial_reasons=scan["partial_reasons"],
+            error_groups=error_groups, partial_reasons=scan["partial_reasons"],
         )
 
     @app.route("/scan/<scan_id>/cancel", methods=["POST"])
@@ -155,10 +156,11 @@ def create_app() -> Flask:
         scan["partial_reasons"] = _decode_partial(scan.get("partial_reasons", "[]"))
         findings = store.findings_for_scan(DB_PATH, scan_id)
         errors = store.list_scan_errors(DB_PATH, scan_id)
+        error_groups = _group_scan_errors(errors)
         tmpl = "scan_card.html" if request.headers.get("HX-Request") == "true" else "scan.html"
         return render_template(
             tmpl, scan=scan, findings=findings, errors=errors,
-            partial_reasons=scan["partial_reasons"],
+            error_groups=error_groups, partial_reasons=scan["partial_reasons"],
         )
 
     @app.route("/scan/<scan_id>/export")
@@ -204,6 +206,38 @@ def _decode_partial(raw: str) -> list[str]:
         return json.loads(raw)
     except (json.JSONDecodeError, TypeError):
         return []
+
+
+def _group_scan_errors(errors: list[dict]) -> list[dict]:
+    """Group equivalent operational errors for display.
+
+    Key: (source_name, error_code). A successful scan can emit many
+    equivalent PO-token / format warnings; grouping compresses them
+    for readability while preserving every original item inside the
+    group's `items` list. Storage in scan_errors is unchanged — this
+    is a rendering-time transformation only.
+    """
+    groups: dict[tuple[str, str], dict] = {}
+    for error in errors:
+        key = (
+            error.get("source_name") or "unknown",
+            error.get("error_code") or "unknown",
+        )
+        group = groups.setdefault(key, {
+            "source_name": key[0],
+            "error_code": key[1],
+            "count": 0,
+            "representative_video": None,
+            "sample_message": None,
+            "entries": [],
+        })
+        group["count"] += 1
+        if group["representative_video"] is None:
+            group["representative_video"] = error.get("video_id")
+        if group["sample_message"] is None:
+            group["sample_message"] = error.get("error_message")
+        group["entries"].append(error)
+    return list(groups.values())
 
 
 def _scan_error_fragment(msg: str) -> Response:

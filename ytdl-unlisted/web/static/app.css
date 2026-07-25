@@ -72,3 +72,49 @@ dl.meta dt { color: var(--muted); }
 
 .exports { margin: 0.75rem 0; display: flex; gap: 1rem; }
 .exports a { color: var(--accent); }
+
+/* Error grouping: a successful scan may emit many equivalent
+   operational warnings (e.g. PO-token / format warnings); compress
+   them into <details> disclosures so the scan doesn't read as a
+   wall of independent failures. */
+.errors h3 { font-size: 1rem; margin-bottom: 0.4rem; }
+.error-row {
+  display: grid; grid-template-columns: auto auto auto 1fr;
+  gap: 0.5rem; align-items: baseline;
+  padding: 0.3rem 0.4rem; border-bottom: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+.error-row .ev-source, .error-row code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem; padding: 0.05rem 0.35rem; border-radius: 3px;
+  background: var(--panel-2); border: 1px solid var(--border); color: var(--muted);
+}
+.error-row .ev-video { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; }
+.error-row .ev-msg { color: var(--text); }
+
+.error-group {
+  background: var(--panel-2); border: 1px solid var(--border);
+  border-radius: 4px; padding: 0.3rem 0.6rem; margin-bottom: 0.5rem;
+}
+.error-group > summary {
+  cursor: pointer; list-style: none; display: flex; gap: 0.6rem;
+  align-items: baseline; font-size: 0.9rem;
+}
+.error-group > summary::-webkit-details-marker { display: none; }
+.error-group > summary::before {
+  content: "▸"; color: var(--muted); font-size: 0.75rem; margin-right: 0.2rem;
+}
+.error-group[open] > summary::before { content: "▾"; }
+.error-group code {
+  font-size: 0.8rem; padding: 0.05rem 0.35rem; border-radius: 3px;
+  background: var(--panel); border: 1px solid var(--border); color: var(--muted);
+}
+.error-group .error-count {
+  color: var(--muted); font-size: 0.82rem;
+  /* A completed scan with many warnings should not look alarming. */
+}
+.error-group .ev-video { color: var(--muted); font-size: 0.82rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.error-group-items { margin-top: 0.4rem; }
+.error-group-items table { font-size: 0.85rem; }
+.error-group-items th { font-size: 0.72rem; }

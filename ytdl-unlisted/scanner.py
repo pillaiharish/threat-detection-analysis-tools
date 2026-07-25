@@ -245,6 +245,12 @@ def run_scan(
         validated += 1
 
     token.raise_if_cancelled()
+    # NOTE: final_state is deliberately decoupled from error_count. A scan
+    # that emits many equivalent operational warnings (e.g. yt-dlp PO-token
+    # / "Requested format is not available" warnings) while still verifying
+    # candidate metadata is COMPLETED, not PARTIAL or FAILED. PARTIAL is
+    # driven solely by partial_reasons (limits hit). Operational errors are
+    # preserved verbatim in scan_errors and grouped only at render time.
     final_state = ScanState.PARTIAL if partial_reasons else ScanState.COMPLETED
     store.update_scan_state(
         db_path, scan_id, final_state, finished_at=datetime.now(UTC),
