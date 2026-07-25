@@ -10,7 +10,7 @@
     </thead>
     <tbody>
     {% for f in findings %}
-      <tr class="row-{{ f.confidence }}">
+      <tr class="row-{{ f.confidence }}{% if f.stale %} row-stale{% endif %}">
         <td><a href="{{ f.watch_url }}" target="_blank" rel="noopener">{{ f.video_id }}</a></td>
         <td>{{ f.title or "—" }}</td>
         <td><span class="status status-{{ f.current_status }}">{{ f.current_status }}</span></td>

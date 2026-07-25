@@ -151,3 +151,66 @@ def test_render_compresses_grouped_errors_and_preserves_items(app_client):
     # All four video ids remain present (per-video evidence preserved).
     for vid in ("AAAA", "BBBB", "CCCC", "DDDD"):
         assert vid in html
+
+
+def test_stale_snapshot_is_labelled(app_client):
+    """A finding whose refreshed_at is older than SNAPSHOT_STALE_DAYS must
+    be flagged stale and the scan card must show the staleness banner.
+    Guards the freshness-policy claim in the README that v0.1.0 previously
+    made without enforcing."""
+    from datetime import UTC, datetime, timedelta
+    client, db = app_client
+    import store as store_mod
+    from enums import Confidence, CurrentStatus, Ownership
+
+    now = datetime.now(UTC)
+    old = now - timedelta(days=40)  # > default 30-day window
+    store_mod.create_scan(db, "scan_stale", "@x", "UC1", "X", now)
+    store_mod.update_scan_state(db, "scan_stale", store_mod.ScanState.COMPLETED)
+    store_mod.upsert_candidate(db, "OLDSTAGETAG", "scan_stale", "UC1", now)
+    # Seed a snapshot with a refreshed_at 40 days ago.
+    store_mod.add_snapshot(
+        db, "OLDSTAGETAG", "scan_stale",
+        CurrentStatus.UNLISTED, Ownership.MATCHED, Confidence.CONFIRMED,
+        "UC1", "Old unlisted", old,
+    )
+
+    r = client.get("/scan/scan_stale", headers={"HX-Request": "true"})
+    assert r.status_code == 200
+    html = r.get_data(as_text=True)
+
+    # The stale banner is rendered and references the freshness window.
+    assert "stale-banner" in html
+    assert "Historical snapshot" in html
+    assert "older than 30 days" in html
+    assert "1" in html  # stale_count == 1
+
+    # The finding row carries the row-stale class marker.
+    assert "row-stale" in html
+    assert "OLDSTAGETAG" in html
+
+
+def test_fresh_snapshot_is_not_labelled_stale(app_client):
+    """A finding refreshed moments ago must NOT be flagged stale and the
+    banner must not appear. Guards against false-positive stale labelling."""
+    from datetime import UTC, datetime
+    client, db = app_client
+    import store as store_mod
+    from enums import Confidence, CurrentStatus, Ownership
+
+    now = datetime.now(UTC)
+    store_mod.create_scan(db, "scan_fresh", "@x", "UC1", "X", now)
+    store_mod.update_scan_state(db, "scan_fresh", store_mod.ScanState.COMPLETED)
+    store_mod.upsert_candidate(db, "FRESHVIDEOID", "scan_fresh", "UC1", now)
+    store_mod.add_snapshot(
+        db, "FRESHVIDEOID", "scan_fresh",
+        CurrentStatus.UNLISTED, Ownership.MATCHED, Confidence.CONFIRMED,
+        "UC1", "Fresh unlisted", now,
+    )
+
+    r = client.get("/scan/scan_fresh", headers={"HX-Request": "true"})
+    assert r.status_code == 200
+    html = r.get_data(as_text=True)
+    assert "stale-banner" not in html
+    assert "row-stale" not in html
+    assert "FRESHVIDEOID" in html

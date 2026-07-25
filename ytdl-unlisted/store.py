@@ -445,13 +445,24 @@ def list_scan_errors(path: str, scan_id: str) -> list[dict[str, Any]]:
         conn.close()
 
 
-def findings_for_scan(path: str, scan_id: str) -> list[dict[str, Any]]:
-    """Return one row per candidate video with its latest snapshot + evidence.
+def findings_for_scan(
+    path: str, scan_id: str, *, ttl_seconds: int | None = None,
+) -> tuple[list[dict[str, Any]], int]:
+    """Return (findings, stale_count).
 
+    One row per candidate video with its latest snapshot + evidence.
     Evidence rows are aggregated into a JSON string so the caller can
-    decode and render them. This is read-only; no network calls.
+    decode and render them. Read-only; no network calls.
+
+    If ttl_seconds is provided, each finding is annotated with a
+    `stale: bool` flag computed from the snapshot's refreshed_at vs the
+    application freshness window (SNAPSHOT_STALE_DAYS). stale_count is
+    the number of findings flagged stale. The caller renders a banner
+    so a historical snapshot is never presented as current.
     """
     import json
+    from datetime import UTC, datetime, timedelta
+
     conn = connect(path)
     try:
         candidates = conn.execute(
@@ -460,6 +471,8 @@ def findings_for_scan(path: str, scan_id: str) -> list[dict[str, Any]]:
             (scan_id,),
         ).fetchall()
         out: list[dict[str, Any]] = []
+        stale_count = 0
+        now = datetime.now(UTC)
         for c in candidates:
             vid = c["video_id"]
             snap = conn.execute(
@@ -477,7 +490,24 @@ def findings_for_scan(path: str, scan_id: str) -> list[dict[str, Any]]:
             row["watch_url"] = f"https://www.youtube.com/watch?v={vid}"
             row["evidence"] = [dict(e) for e in ev_rows]
             row["evidence_json"] = json.dumps([dict(e) for e in ev_rows])
+
+            if ttl_seconds is not None and snap and snap["refreshed_at"]:
+                try:
+                    refreshed = datetime.fromisoformat(snap["refreshed_at"])
+                except (ValueError, TypeError):
+                    refreshed = None
+                if refreshed is not None:
+                    age = now - refreshed
+                    is_stale = age > timedelta(seconds=ttl_seconds)
+                    row["stale"] = is_stale
+                    if is_stale:
+                        stale_count += 1
+                        row["age_days"] = int(age.total_seconds() // 86_400)
+                else:
+                    row["stale"] = False
+            else:
+                row["stale"] = False
             out.append(row)
-        return out
+        return out, stale_count
     finally:
         conn.close()

@@ -1,0 +1,8 @@
+{% if stale_count and stale_count > 0 %}
+<div class="stale-banner" role="status">
+  <strong>Historical snapshot.</strong>
+  {{ stale_count }} finding{{ stale_count if stale_count > 1 else "" }}{% if stale_count > 1 %}s{% endif %}
+  {{ "are" if stale_count > 1 else "is" }} older than {{ stale_days }} days and require
+  revalidation before being treated as current. Start a new scan to refresh.
+</div>
+{% endif %}

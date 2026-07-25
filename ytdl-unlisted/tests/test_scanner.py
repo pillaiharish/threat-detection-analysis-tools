@@ -145,7 +145,7 @@ def test_scan_end_to_end_dedup_and_ownership(
     # Only the matched unlisted video counts.
     assert scan["unlisted_match_count"] == 1
 
-    findings = store_mod.findings_for_scan(db, "scan_test")
+    findings, _stale = store_mod.findings_for_scan(db, "scan_test")
     by_id = {f["video_id"]: f for f in findings}
     assert by_id["AAAAAAAAAAA"]["current_status"] == CurrentStatus.UNLISTED.value
     assert by_id["AAAAAAAAAAA"]["ownership"] == Ownership.MATCHED.value

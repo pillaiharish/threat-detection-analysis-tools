@@ -96,10 +96,15 @@ shown in `.env.example`. Notable limits:
 | `MAX_DESCRIPTION_VIDEOS` | `250` | Public uploads whose descriptions are mined |
 | `MAX_WAYBACK_CAPTURES` | `1000` | CDX captures per URL pattern |
 | `SNAPSHOT_STALE_DAYS` | `30` | Application freshness policy |
+| `WAYBACK_FROM` / `WAYBACK_TO` | (none) | Optional CDX date bounds (YYYYMMDD) |
+| `MAX_WAYBACK_PAGES` | `5` | Max CDX pagination requests per URL pattern |
 
 The 30-day freshness policy is a **local application policy**, not a
 YouTube API compliance requirement — this tool does not use YouTube
-API Services.
+API Services. Snapshots older than `SNAPSHOT_STALE_DAYS` are **labelled
+stale** in the UI (a banner + per-row marker) and require a
+user-initiated new scan to revalidate; v0.1.0 does **not** auto-refresh
+stored snapshots.
 
 ## Export
 

@@ -69,7 +69,7 @@ def test_evidence_and_snapshot_separated(db):
                        store.CurrentStatus.PRIVATE, store.Ownership.UNKNOWN,
                        store.Confidence.UNRESOLVED, None, None, now)
 
-    findings = store.findings_for_scan(db, "scan_1")
+    findings, _stale = store.findings_for_scan(db, "scan_1")
     ids = {f["video_id"] for f in findings}
     assert ids == {"OIuG1bBkfs0", "KKKKKKKKKKK"}
 

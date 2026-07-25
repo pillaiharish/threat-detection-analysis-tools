@@ -133,14 +133,18 @@ def create_app() -> Flask:
         if not scan:
             abort(404)
         scan["partial_reasons"] = _decode_partial(scan.get("partial_reasons", "[]"))
-        findings = store.findings_for_scan(DB_PATH, scan_id)
+        findings, stale_count = store.findings_for_scan(
+            DB_PATH, scan_id, ttl_seconds=settings.snapshot_ttl_seconds,
+        )
         errors = store.list_scan_errors(DB_PATH, scan_id)
         error_groups = _group_scan_errors(errors)
+        ttl_days = settings.snapshot_stale_days
         # HTMX polls get the bare card fragment; full GET gets the page.
         tmpl = "scan_card.html" if request.headers.get("HX-Request") == "true" else "scan.html"
         return render_template(
             tmpl, scan=scan, findings=findings, errors=errors,
             error_groups=error_groups, partial_reasons=scan["partial_reasons"],
+            stale_count=stale_count, stale_days=ttl_days,
         )
 
     @app.route("/scan/<scan_id>/cancel", methods=["POST"])
@@ -151,13 +155,16 @@ def create_app() -> Flask:
         if not scan:
             abort(404)
         scan["partial_reasons"] = _decode_partial(scan.get("partial_reasons", "[]"))
-        findings = store.findings_for_scan(DB_PATH, scan_id)
+        findings, stale_count = store.findings_for_scan(
+            DB_PATH, scan_id, ttl_seconds=settings.snapshot_ttl_seconds,
+        )
         errors = store.list_scan_errors(DB_PATH, scan_id)
         error_groups = _group_scan_errors(errors)
         tmpl = "scan_card.html" if request.headers.get("HX-Request") == "true" else "scan.html"
         return render_template(
             tmpl, scan=scan, findings=findings, errors=errors,
             error_groups=error_groups, partial_reasons=scan["partial_reasons"],
+            stale_count=stale_count, stale_days=settings.snapshot_stale_days,
         )
 
     @app.route("/scan/<scan_id>/export")
@@ -165,7 +172,7 @@ def create_app() -> Flask:
         scan = store.get_scan(DB_PATH, scan_id)
         if not scan:
             abort(404)
-        findings = store.findings_for_scan(DB_PATH, scan_id)
+        findings, _stale_count = store.findings_for_scan(DB_PATH, scan_id)
         fmt = (request.args.get("format") or "json").lower()
 
         if fmt == "csv":

@@ -118,3 +118,18 @@ dl.meta dt { color: var(--muted); }
 .error-group-items { margin-top: 0.4rem; }
 .error-group-items table { font-size: 0.85rem; }
 .error-group-items th { font-size: 0.72rem; }
+
+/* Stale-snapshot banner: a historical scan's findings may be out of date.
+   We label them rather than auto-revalidating (v0.1.0 behaviour). */
+.stale-banner {
+  background: var(--panel-2); border: 1px solid var(--warn);
+  border-left: 3px solid var(--warn); border-radius: 4px;
+  padding: 0.55rem 0.8rem; margin: 0.5rem 0 0.75rem; color: var(--warn);
+  font-size: 0.9rem;
+}
+tr.row-stale td { opacity: 0.7; }
+tr.row-stale td:first-child::before {
+  content: "stale "; color: var(--warn); font-size: 0.7rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  margin-right: 0.25rem;
+}
