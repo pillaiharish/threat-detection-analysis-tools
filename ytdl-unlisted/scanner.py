@@ -77,6 +77,14 @@ def run_scan(
     store.update_scan_channel(db_path, scan_id, channel.channel_id, channel.title)
     store.update_scan_state(db_path, scan_id, ScanState.RUNNING)
 
+    # Errors emitted inside source collection (below) are recorded into
+    # scan_errors immediately so the UI can show them, but a single
+    # source_error_count is also tracked so the final scan row's
+    # error_count reflects ALL errors (source + validation), not just
+    # validation errors. Previously the UI could render "Errors: 0" while
+    # error rows were present.
+    source_error_count = 0
+
     # --- Source 1: public playlists -----------------------------------------
     if enable_playlists and settings.enable_playlists:
         store.upsert_scan_source(
@@ -103,6 +111,7 @@ def run_scan(
             return
         except Exception as exc:
             partial_reasons.append(f"playlists source failed: {type(exc).__name__}")
+            source_error_count += 1
             store.add_scan_error(
                 db_path, scan_id, SourceName.PLAYLISTS.value,
                 ErrorCode.EXTRACTOR_FAILURE, str(exc), None, datetime.now(UTC),
@@ -136,6 +145,7 @@ def run_scan(
             return
         except Exception as exc:
             partial_reasons.append(f"descriptions source failed: {type(exc).__name__}")
+            source_error_count += 1
             store.add_scan_error(
                 db_path, scan_id, SourceName.DESCRIPTIONS.value,
                 ErrorCode.EXTRACTOR_FAILURE, str(exc), None, datetime.now(UTC),
@@ -163,6 +173,7 @@ def run_scan(
             return
         except Exception as exc:
             partial_reasons.append(f"wayback source failed: {type(exc).__name__}")
+            source_error_count += 1
             store.add_scan_error(
                 db_path, scan_id, SourceName.WAYBACK.value,
                 ErrorCode.EXTRACTOR_FAILURE, str(exc), None, datetime.now(UTC),
@@ -194,11 +205,17 @@ def run_scan(
         )
 
     # --- Stage B: full validation via extract executor ---------------------
+    # Zero candidates is *not* automatically COMPLETED. A source that
+    # failed entirely (partial_reasons present) with no candidates must be
+    # PARTIAL, not "completed with no results", so a total source failure
+    # does not masquerade as a clean zero-result success. The final-state
+    # rule mirrors the post-validation branch below.
     if not candidates:
+        final_state = ScanState.PARTIAL if partial_reasons else ScanState.COMPLETED
         store.update_scan_state(
-            db_path, scan_id, ScanState.COMPLETED, finished_at=datetime.now(UTC),
+            db_path, scan_id, final_state, finished_at=datetime.now(UTC),
             candidate_count=0, validated_count=0, unlisted_match_count=0,
-            partial_reasons=partial_reasons,
+            error_count=source_error_count, partial_reasons=partial_reasons,
         )
         return
 
@@ -257,10 +274,14 @@ def run_scan(
     # driven solely by partial_reasons (limits hit). Operational errors are
     # preserved verbatim in scan_errors and grouped only at render time.
     final_state = ScanState.PARTIAL if partial_reasons else ScanState.COMPLETED
+    # Total error count = source-collection errors + validation errors, so
+    # the UI's 'Errors: N' matches the rendered error rows. Previously
+    # source errors were stored in scan_errors but excluded from the count.
+    total_error_count = source_error_count + error_count
     store.update_scan_state(
         db_path, scan_id, final_state, finished_at=datetime.now(UTC),
         candidate_count=len(candidates), validated_count=validated,
-        unlisted_match_count=unlisted_matches, error_count=error_count,
+        unlisted_match_count=unlisted_matches, error_count=total_error_count,
         partial_reasons=partial_reasons,
     )
 

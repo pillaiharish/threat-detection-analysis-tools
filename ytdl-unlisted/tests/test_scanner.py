@@ -4,7 +4,7 @@ import pytest
 
 import store as store_mod
 from config import Settings
-from enums import CurrentStatus, Ownership, ScanState
+from enums import CurrentStatus, Ownership, ScanState, SourceName
 from jobs import CancellationToken
 from models import ChannelIdentity, Evidence, ValidationResult
 
@@ -297,3 +297,92 @@ def test_cancel_endpoint_finds_real_token(monkeypatch, settings, db):
     assert observed["cancelled"], "job did not observe cancellation; " \
         "the cancel endpoint cancelled a phantom token"
     fut.result()  # should return cleanly
+
+
+def test_source_failure_with_no_candidates_is_partial(monkeypatch, settings, db, channel):
+    """A complete source failure producing zero candidates must be PARTIAL,
+    not COMPLETED. Otherwise a totally-broken playlist scan would appear as
+    a clean zero-result success."""
+    monkeypatch.setattr("sources.channel.resolve_channel", lambda parsed, to: channel)
+    monkeypatch.setattr("inputsafety.parse_channel_input", lambda raw: object())
+    # Playlists source raises entirely, producing no candidates.
+    monkeypatch.setattr(
+        "sources.playlists.enumerate_playlists",
+        lambda c, to, token: (_ for _ in ()).throw(RuntimeError("playlists exploded")),
+    )
+    monkeypatch.setattr(
+        "sources.uploads.enumerate_public_upload_ids", lambda c, to, token: (set(), [])
+    )
+    monkeypatch.setattr(
+        "sources.descriptions.collect_description_candidates",
+        lambda sp, ex, m, nf, to, r, token: (set(), [], []),
+    )
+
+    token = CancellationToken()
+    store_mod.create_scan(db, "scan_srcfail", "@test", None, None, datetime.now(UTC))
+    import scanner
+    scanner.run_scan(
+        "scan_srcfail", "@test", settings, token, db,
+        enable_playlists=True, enable_descriptions=True, enable_wayback=False,
+    )
+    scan = store_mod.get_scan(db, "scan_srcfail")
+    assert scan["state"] == ScanState.PARTIAL.value, \
+        f"expected partial for source-failure scan, got {scan['state']}"
+    assert scan["candidate_count"] == 0
+
+
+def test_error_count_includes_source_errors(monkeypatch, settings, db, channel):
+    """The scan row's error_count must include source-collection errors, not
+    only validation errors. Guards the UI showing 'Errors: 0' while error
+    rows render below."""
+    monkeypatch.setattr("sources.channel.resolve_channel", lambda parsed, to: channel)
+    monkeypatch.setattr("inputsafety.parse_channel_input", lambda raw: object())
+
+    # Playlists source yields candidates AND records no error; descriptions
+    # source raises, adding 1 source error. Validations all succeed cleanly.
+    monkeypatch.setattr(
+        "sources.playlists.enumerate_playlists", lambda c, to, token: [],
+    )
+    monkeypatch.setattr(
+        "sources.playlists.collect_playlist_candidates",
+        lambda c, pl, mi, mc, to, token: (
+            {"AAAAAAAAAAA"},
+            [("AAAAAAAAAAA", Evidence(type="public_playlist", source_url="u1",
+                                       observed_at=datetime.now(UTC), playlist_id="PL1"))],
+            [],
+        ),
+    )
+    # Uploads ok; descriptions raise.
+    monkeypatch.setattr(
+        "sources.uploads.enumerate_public_upload_ids", lambda c, to, token: (set(), [])
+    )
+    monkeypatch.setattr(
+        "sources.descriptions.collect_description_candidates",
+        lambda sp, ex, m, nf, to, r, token: (_ for _ in ()).throw(RuntimeError("desc boom")),
+    )
+    monkeypatch.setattr(
+        "scanner.validate_video_id",
+        lambda vid, target, *a, **kw: _res(vid, CurrentStatus.PUBLIC, Ownership.MATCHED),
+    )
+
+    import jobs
+    from concurrent.futures import Future
+    mgr = jobs.get_manager(settings)
+    monkeypatch.setattr(mgr.extract_executor, "submit",
+        lambda fn, *a, **kw: (lambda f: (f.set_result(fn(*a, **kw)) or f))(Future()))
+
+    token = CancellationToken()
+    store_mod.create_scan(db, "scan_errcount", "@test", None, None, datetime.now(UTC))
+    import scanner
+    scanner.run_scan(
+        "scan_errcount", "@test", settings, token, db,
+        enable_playlists=True, enable_descriptions=True, enable_wayback=False,
+    )
+    scan = store_mod.get_scan(db, "scan_errcount")
+    # 1 source error (descriptions) + 0 validation errors = 1 total.
+    assert scan["error_count"] == 1, \
+        f"expected error_count=1 (source error), got {scan['error_count']}"
+    # And exactly one error row is stored, matching the count.
+    errs = store_mod.list_scan_errors(db, "scan_errcount")
+    assert len(errs) == 1
+    assert errs[0]["source_name"] == SourceName.DESCRIPTIONS.value
