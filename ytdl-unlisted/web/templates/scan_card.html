@@ -1,0 +1,14 @@
+<section class="card" id="scan-card">
+  {% include "fragments/scan_status.html" %}
+
+  {% if scan and scan.state in ("completed", "partial", "cancelled", "failed", "interrupted") %}
+  {% include "fragments/stale_banner.html" %}
+  <section class="exports">
+    <a href="/scan/{{ scan.scan_id }}/export?format=csv">Download CSV</a>
+    <a href="/scan/{{ scan.scan_id }}/export?format=json">Download JSON</a>
+  </section>
+
+  {% include "fragments/result_table.html" %}
+  {% include "fragments/error_list.html" %}
+  {% endif %}
+</section>

@@ -1,0 +1,43 @@
+{% if error_groups %}
+<section class="errors">
+  <h3>Errors ({{ errors|length }}{% if error_groups|length < errors|length %} · {{ error_groups|length }} distinct kinds{% endif %})</h3>
+
+  {% for group in error_groups %}
+    {% if group.count == 1 %}
+      {# Singleton: render as a plain row, no disclosure chrome. #}
+      {% set e = group.entries[0] %}
+      <div class="error-row">
+        <span class="ev-source">{{ e.source_name }}</span>
+        <span class="ev-video">{{ e.video_id or "—" }}</span>
+        <code>{{ e.error_code }}</code>
+        <span class="ev-msg">{{ e.error_message }}</span>
+      </div>
+    {% else %}
+      {# Equivalent repeated operational warnings: compress with <details>. #}
+      <details class="error-group">
+        <summary>
+          <span class="ev-source">{{ group.source_name }}</span>
+          <code>{{ group.error_code }}</code>
+          <span class="error-count">{{ group.count }} occurrences</span>
+          {% if group.representative_video %}<span class="ev-video">e.g. {{ group.representative_video }}</span>{% endif %}
+        </summary>
+        <div class="error-group-items">
+          <table>
+            <thead><tr><th>Video</th><th>Code</th><th>Message</th><th>At</th></tr></thead>
+            <tbody>
+            {% for e in group.entries %}
+              <tr>
+                <td>{{ e.video_id or "—" }}</td>
+                <td><code>{{ e.error_code }}</code></td>
+                <td>{{ e.error_message }}</td>
+                <td>{{ e.occurred_at or "" }}</td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    {% endif %}
+  {% endfor %}
+</section>
+{% endif %}

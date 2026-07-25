@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ytdl-unlisted — Unlisted Video Exposure Scanner</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <script src="https://unpkg.com/htmx.org@1.9.12" defer></script>
+</head>
+<body>
+  <header>
+    <h1><a href="/">ytdl-unlisted</a></h1>
+    <p class="tagline">Evidence-based local research tool for unlisted YouTube videos
+      exposed through public playlists, descriptions and archived pages.</p>
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+  <footer>
+    <p class="disclaimer">
+      Experimental local research utility. Not affiliated with YouTube or
+      Internet Archive. Users are responsible for complying with applicable
+      terms, laws and content-owner rights. This tool does not bypass
+      authentication or access controls and cannot discover videos that were
+      never exposed via a playlist, description or public archive.
+    </p>
+  </footer>
+</body>
+</html>

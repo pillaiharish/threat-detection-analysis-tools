@@ -1,0 +1,19 @@
+[project]
+name = "ytdl-unlisted"
+version = "0.1.0"
+description = "Evidence-based local scanner for unlisted YouTube videos exposed via playlists, descriptions and archived pages."
+requires-python = ">=3.11"
+license = { text = "MIT" }
+readme = "README.md"
+authors = [{ name = "ytdl-unlisted contributors" }]
+
+[project.urls]
+Homepage = "https://github.com/"
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+filterwarnings = [
+  "ignore::DeprecationWarning",
+]

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h2>Scan a channel</h2>
+  <p>Enter a YouTube channel handle, <code>UC</code> channel id, or a
+     supported channel URL. <code>youtu.be</code> is not accepted — it
+     identifies a video, not a channel.</p>
+
+  <form hx-post="/scan" hx-target="#scan-result" hx-swap="innerHTML"
+        class="scan-form">
+    <label>
+      Channel
+      <input type="text" name="channel" required
+             placeholder="@handle  or  UCxxxxxxxxxxxxxxxxxxxxxx  or  youtube.com/@handle">
+    </label>
+
+    <fieldset class="sources">
+      <legend>Discovery sources</legend>
+      <label><input type="checkbox" name="playlists" value="1" checked>
+        Public playlists</label>
+      <label><input type="checkbox" name="descriptions" value="1" checked>
+        Public-upload descriptions</label>
+      <label><input type="checkbox" name="wayback" value="1">
+        Wayback Machine (slower)</label>
+    </fieldset>
+
+    <button type="submit">Start scan</button>
+  </form>
+
+  <div id="scan-result"></div>
+</section>
+
+<section class="card">
+  <h2>Recent scans</h2>
+  {% if scans %}
+  <table>
+    <thead><tr><th>Scan id</th><th>Input</th><th>State</th><th>Started</th></tr></thead>
+    <tbody>
+    {% for s in scans %}
+      <tr>
+        <td><a href="/scan/{{ s.scan_id }}">{{ s.scan_id[:20] }}…</a></td>
+        <td>{{ s.raw_input }}</td>
+        <td><span class="state state-{{ s.state }}">{{ s.state }}</span></td>
+        <td>{{ s.started_at or "" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>No scans yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

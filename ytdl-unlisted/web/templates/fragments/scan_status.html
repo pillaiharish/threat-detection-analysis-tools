@@ -1,0 +1,35 @@
+<div class="scan-status">
+  <h2>Scan {{ scan.scan_id[:20] }}…</h2>
+  <p>
+    <span class="state state-{{ scan.state }}">{{ scan.state }}</span>
+    {% if scan.channel_title %} — {{ scan.channel_title }}{% endif %}
+  </p>
+  <dl class="meta">
+    <dt>Input</dt><dd>{{ scan.raw_input }}</dd>
+    <dt>Channel id</dt><dd>{{ scan.channel_id or "—" }}</dd>
+    <dt>Started</dt><dd>{{ scan.started_at or "—" }}</dd>
+    <dt>Finished</dt><dd>{{ scan.finished_at or "—" }}</dd>
+    <dt>Candidates</dt><dd>{{ scan.candidate_count }}</dd>
+    <dt>Validated</dt><dd>{{ scan.validated_count }}</dd>
+    <dt>Unlisted matches</dt><dd>{{ scan.unlisted_match_count }}</dd>
+    <dt>Errors</dt><dd>{{ scan.error_count }}</dd>
+  </dl>
+
+  {% if scan.partial_reasons and scan.partial_reasons != "[]" %}
+  <div class="partials">
+    <h3>Partial-result reasons</h3>
+    <ul>
+    {% for r in partial_reasons %}<li>{{ r }}</li>{% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% if scan.state in ("queued", "running") %}
+  <div hx-get="/scan/{{ scan.scan_id }}" hx-trigger="every 3s"
+       hx-target="#scan-card" hx-swap="outerHTML">
+    Polling… <button hx-post="/scan/{{ scan.scan_id }}/cancel"
+                     hx-target="#scan-card" hx-swap="outerHTML">
+      Cancel scan</button>
+  </div>
+  {% endif %}
+</div>
