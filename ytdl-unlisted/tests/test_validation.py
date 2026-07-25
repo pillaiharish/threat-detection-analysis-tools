@@ -24,10 +24,14 @@ def test_confirmed_unlisted_and_matched():
     )
 
 
-def test_probable_public_matched():
+def test_verified_public_matched_is_unresolved():
+    """Verified public + matched falls through to UNRESOLVED per the
+    approved spec: 'probable' is reserved for strong-evidence with
+    unverifiable status, and the scanner's target is unlisted videos,
+    not verified public ones."""
     res = _res(CurrentStatus.PUBLIC, Ownership.MATCHED)
-    _, _, conf, _ = finding_from_result(res)
-    assert conf == Confidence.PROBABLE
+    _, _, conf, _ = finding_from_result(res, evidence_types={"public_playlist"})
+    assert conf == Confidence.UNRESOLVED
 
 
 def test_unresolved_unknown_status():
@@ -44,6 +48,45 @@ def test_unresolved_with_error():
     )
     _, _, conf, _ = finding_from_result(res)
     assert conf == Confidence.UNRESOLVED
+
+
+def test_historical_only_for_wayback_only_unavailable():
+    """A Wayback-only candidate whose current metadata can't be verified
+    becomes HISTORICAL_ONLY — it never previously did; the old code returned
+    UNRESOLVED because it ignored evidence."""
+    from validation import derive_confidence
+    res = ValidationResult(
+        video_id="wb1", current_status=CurrentStatus.UNAVAILABLE,
+        ownership=Ownership.UNKNOWN, owner_channel_id=None, title=None,
+        error_code=ErrorCode.NOT_FOUND, error_message="gone",
+    )
+    assert derive_confidence(res, {"wayback_page_reference"}) == Confidence.HISTORICAL_ONLY
+
+
+def test_historical_only_for_wayback_only_unknown():
+    from validation import derive_confidence
+    res = _res(CurrentStatus.UNKNOWN, Ownership.UNKNOWN)
+    assert derive_confidence(res, {"wayback_page_reference"}) == Confidence.HISTORICAL_ONLY
+
+
+def test_probable_for_matched_unknown_with_non_wayback_evidence():
+    from validation import derive_confidence
+    res = _res(CurrentStatus.UNKNOWN, Ownership.MATCHED)
+    # Non-wayback evidence: a candidate found in a playlist whose status
+    # couldn't be verified. This is the "strong evidence, unverified
+    # current status" case -> PROBABLE.
+    assert derive_confidence(res, {"public_playlist"}) == Confidence.PROBABLE
+
+
+def test_mixed_evidence_not_historical_only():
+    """If a candidate appears in BOTH a playlist and Wayback, it is not
+    wayback-only, so an UNKNOWN+matched result is PROBABLE, not
+    HISTORICAL_ONLY."""
+    from validation import derive_confidence
+    res = _res(CurrentStatus.UNKNOWN, Ownership.MATCHED)
+    assert derive_confidence(
+        res, {"public_playlist", "wayback_page_reference"}
+    ) == Confidence.PROBABLE
 
 
 def test_different_owner_not_confirmed():

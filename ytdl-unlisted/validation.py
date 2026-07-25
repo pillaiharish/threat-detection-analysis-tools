@@ -122,18 +122,59 @@ def validate_video_id(
     )
 
 
-def finding_from_result(
-    res: ValidationResult, refreshed_at: datetime | None = None,
-) -> tuple[CurrentStatus, Ownership, Confidence, datetime]:
-    """Derive confidence from the deterministic rules. Caller stores evidence."""
-    when = refreshed_at or datetime.now(UTC)
+def derive_confidence(
+    result: ValidationResult,
+    evidence_types: set[str] | None = None,
+) -> Confidence:
+    """Evidence-aware confidence per the approved model.
+
+    - unlisted + matched                       -> CONFIRMED
+    - wayback-only evidence, and current
+      metadata cannot be verified (error or
+      UNKNOWN/UNAVAILABLE status)             -> HISTORICAL_ONLY
+    - matched + UNKNOWN status, with
+      non-wayback evidence                     -> PROBABLE
+    - everything else (incl. verified
+      public + matched)                        -> UNRESOLVED
+
+    Per the reviewer: a verified PUBLIC video is not the scanner's target
+    (we care about unlisted), so the pessimistic UNRESOLVED label is
+    acceptable and matches the spec text literally.
+    """
+    ev = evidence_types or set()
+    only_wayback = ev == {"wayback_page_reference"}
+
     if (
-        res.current_status == CurrentStatus.UNLISTED
-        and res.ownership == Ownership.MATCHED
+        result.current_status == CurrentStatus.UNLISTED
+        and result.ownership == Ownership.MATCHED
     ):
-        return res.current_status, res.ownership, Confidence.CONFIRMED, when
-    if res.current_status == CurrentStatus.UNKNOWN or (
-        res.error_code is not None and res.ownership == Ownership.UNKNOWN
+        return Confidence.CONFIRMED
+
+    if only_wayback and (
+        result.error_code is not None
+        or result.current_status in {
+            CurrentStatus.UNKNOWN,
+            CurrentStatus.UNAVAILABLE,
+        }
     ):
-        return res.current_status, res.ownership, Confidence.UNRESOLVED, when
-    return res.current_status, res.ownership, Confidence.PROBABLE, when
+        return Confidence.HISTORICAL_ONLY
+
+    if (
+        result.ownership == Ownership.MATCHED
+        and result.current_status == CurrentStatus.UNKNOWN
+        and not only_wayback
+    ):
+        return Confidence.PROBABLE
+
+    return Confidence.UNRESOLVED
+
+
+def finding_from_result(
+    res: ValidationResult,
+    refreshed_at: datetime | None = None,
+    evidence_types: set[str] | None = None,
+) -> tuple[CurrentStatus, Ownership, Confidence, datetime]:
+    """Derive confidence via derive_confidence. Caller stores evidence."""
+    when = refreshed_at or datetime.now(UTC)
+    confidence = derive_confidence(res, evidence_types)
+    return res.current_status, res.ownership, confidence, when

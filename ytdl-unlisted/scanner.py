@@ -204,6 +204,14 @@ def run_scan(
             playlist_id=ev.playlist_id, playlist_title=ev.playlist_title,
         )
 
+    # Index evidence types per video so Stage B can derive evidence-aware
+    # confidence (e.g. a Wayback-only candidate -> HISTORICAL_ONLY when its
+    # current metadata cannot be verified).
+    evidence_types_by_video: dict[str, set[str]] = {}
+    for vid, ev in evidence_pairs:
+        if vid in candidates:
+            evidence_types_by_video.setdefault(vid, set()).add(ev.type)
+
     # --- Stage B: full validation via extract executor ---------------------
     # Zero candidates is *not* automatically COMPLETED. A source that
     # failed entirely (partial_reasons present) with no candidates must be
@@ -247,7 +255,13 @@ def run_scan(
                     Confidence.UNRESOLVED, None, None, datetime.now(UTC), code, msg,
                 )
                 continue
-            status, ownership, confidence, refreshed = finding_from_result(res)
+            # Derive evidence-aware confidence: a Wayback-only candidate
+            # whose metadata cannot be verified now becomes HISTORICAL_ONLY
+            # rather than falling through to a generic label.
+            ev_types = evidence_types_by_video.get(vid, set())
+            status, ownership, confidence, refreshed = finding_from_result(
+                res, evidence_types=ev_types,
+            )
             if status == CurrentStatus.UNLISTED and ownership == Ownership.MATCHED:
                 unlisted_matches += 1
             store.add_snapshot(

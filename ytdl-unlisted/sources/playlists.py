@@ -105,8 +105,13 @@ def collect_playlist_candidates(
                 vid,
                 Evidence(
                     type="public_playlist",
-                    source_url=f"https://www.youtube.com/watch?v={vid}",
+                    # The source of exposure is the PLAYLIST the unlisted
+                    # video was found in — not the video's own watch URL
+                    # (the video id is the *subject* of the evidence, not
+                    # its source).
+                    source_url=f"https://www.youtube.com/playlist?list={pl['playlist_id']}",
                     observed_at=now,
+                    extraction_pattern="playlist_item",
                     playlist_id=pl["playlist_id"],
                     playlist_title=pl.get("title"),
                 ),

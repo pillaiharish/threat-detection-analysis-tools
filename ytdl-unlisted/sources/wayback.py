@@ -121,7 +121,12 @@ def collect_wayback_candidates(
                             source_url=archive_url,
                             observed_at=now,
                             archive_timestamp=row["timestamp"],
-                            extraction_pattern="videoRenderer/watch?v=",
+                            # Truthful generic label: we extract IDs from
+                            # archived HTML via multiple patterns (videoId,
+                            # watch?v=, embed/, etc.) rather than one. The
+                            # video id is the subject; the archive URL is
+                            # the source.
+                            extraction_pattern="archived_html_reference",
                         ),
                     ))
     return new_candidates, pairs, partials

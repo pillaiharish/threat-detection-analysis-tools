@@ -57,6 +57,13 @@ def test_enumerate_and_collect(monkeypatch, channel):
     # BBBBBBBBBBB appeared in both playlists — two evidence rows.
     b_pairs = [e for v, e in pairs if v == "BBBBBBBBBBB"]
     assert len(b_pairs) == 2
+    # Provenance: the evidence source_url is the PLAYLIST the video was
+    # found in (not the video's own watch URL), and extraction_pattern is
+    # the truthful 'playlist_item' label.
+    for e in b_pairs:
+        assert e.source_url.startswith("https://www.youtube.com/playlist?list=PL")
+        assert e.extraction_pattern == "playlist_item"
+        assert e.playlist_id in ("PL1", "PL2")
 
 
 def test_item_limit_produces_partial(monkeypatch, channel):
