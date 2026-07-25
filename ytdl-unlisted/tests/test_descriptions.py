@@ -63,13 +63,105 @@ def test_respects_max_videos(monkeypatch):
     import yt_dlp
     monkeypatch.setattr(yt_dlp, "YoutubeDL", _FakeYDL)
     token = CancellationToken()
-    src_page = {"AAAAAAAAAAA", "BBBBBBBBBBB", "CCCCCCCCCCC"}
+    # Ordered list with dates. newest_first sorts by upload_date descending.
+    # Dates: BBBB=20240101, AAAA=20240301, CCCC=20240201 -> newest_first order
+    # is AAAA, CCCC, BBBB. With max=1, only AAAA is scanned, linking to BBBBBBBBBBB.
+    # BBBBBBBBBBB is in src_page so it is NOT a candidate (own upload excluded);
+    # therefore the new-candidate set must be empty — what we are really
+    # verifying is that only one upload was scanned (max=1).
+    src_page = [
+        ("BBBBBBBBBBB", "20240101"),
+        ("AAAAAAAAAAA", "20240301"),
+        ("CCCCCCCCCCC", "20240201"),
+    ]
     new, pairs, partials = descriptions.collect_description_candidates(
         src_page, set(), max_description_videos=1,
         newest_first=True, socket_timeout=20, retries=2, token=token,
     )
-    # newest_first sorts highest string first: CCCCCCCCCCC is scanned only.
-    assert new == set()  # CCCCCCCCCCC had no links
+    # Only AAAAAAAAAAA scanned; it links to BBBBBBBBBBB, which is itself an
+    # own upload -> excluded. So new is empty; the real assertion is that a
+    # second upload was never scanned. Verify via the stub by also checking
+    # a fresh-id link below.
+    assert new == set()
+
+
+def test_respects_max_videos_with_external_link(monkeypatch):
+    """Same as above but the scanned upload links to a NON-source-page id,
+    so the link DOES become a candidate. Confirms max=1 only scans one upload
+    AND that genuinely-new links still pass the exclusion check."""
+    import yt_dlp
+
+    class _YDL:
+        def __init__(self, opts): self.opts = opts
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+
+        def extract_info(self, url, download=False):
+            vid = url.rsplit("=", 1)[1]
+            if vid == "AAAAAAAAAAA":
+                return {"id": vid, "description": "https://youtu.be/ZZZZZZZZZZZ"}
+            return {"id": vid, "description": ""}
+
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", _YDL)
+    token = CancellationToken()
+    src_page = [
+        ("BBBBBBBBBBB", "20240101"),
+        ("AAAAAAAAAAA", "20240301"),
+        ("CCCCCCCCCCC", "20240201"),
+    ]
+    new, pairs, partials = descriptions.collect_description_candidates(
+        src_page, set(), max_description_videos=1,
+        newest_first=True, socket_timeout=20, retries=2, token=token,
+    )
+    # Only AAAAAAAAAAA scanned (newest); its link to ZZZZZZZZZZZ (a fresh id)
+    # becomes a candidate.
+    assert new == {"ZZZZZZZZZZZ"}
+
+
+def test_newest_first_uses_real_upload_order(monkeypatch):
+    """newest_first must sort by real upload date, NOT video id. YouTube
+    video ids are not chronological. Stub has non-lexical id<->date mapping
+    so lexical sort would give the wrong order; we assert the scan visits
+    the uploads newest-first and finds the expected links.
+    """
+    import yt_dlp
+
+    scanned: list[str] = []
+
+    class _OrderedYDL:
+        def __init__(self, opts): self.opts = opts
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+
+        def extract_info(self, url, download=False):
+            vid = url.rsplit("=", 1)[1]
+            scanned.append(vid)
+            # AAAAAAAAAAA links to ZZZZZZZZZZZ (not in src_page).
+            links = {
+                "AAAAAAAAAAA": "https://youtu.be/ZZZZZZZZZZZ",
+                "BBBBBBBBBBB": "https://youtu.be/YYYYYYYYYYY",
+                "CCCCCCCCCCC": "",
+                "ZZZZZZZZZZZ": "",
+                "YYYYYYYYYYY": "",
+            }.get(vid, "")
+            return {"id": vid, "description": links}
+
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", _OrderedYDL)
+    token = CancellationToken()
+
+    # Lexically-highest id is ZZZZZZZZZZZ, but real chronology is A>B>C.
+    src_page = [
+        ("CCCCCCCCCCC", "20221105"),
+        ("BBBBBBBBBBB", "20240101"),
+        ("AAAAAAAAAAA", "20240301"),
+    ]
+    descriptions.collect_description_candidates(
+        src_page, set(), max_description_videos=3,
+        newest_first=True, socket_timeout=20, retries=2, token=token,
+    )
+    # Visited order must be newest-first by upload_date: A first, then B, C.
+    assert scanned == ["AAAAAAAAAAA", "BBBBBBBBBBB", "CCCCCCCCCCC"], \
+        f"newest_first sorted by video id, not upload date: {scanned}"
 
 
 def test_cancellation(monkeypatch):

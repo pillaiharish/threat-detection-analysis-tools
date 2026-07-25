@@ -6,6 +6,16 @@ own public uploads).
 
 Per the approved correction, the same upload can appear under multiple
 tabs, so source_page_ids is unioned across tabs.
+
+Order preservation:
+  yt-dlp flat extraction returns tab entries in the channel's display
+  order (typically newest-first for /videos). We must NOT collapse to
+  a set, because DESCRIPTION_SCAN_NEWEST_FIRST previously sorted the
+  set *alphabetically by video id* — and YouTube video IDs do not
+  encode upload chronology. We return an ordered, deduplicated list of
+  (video_id, upload_date|None) preserving first-seen order across tabs,
+  carrying upload_date when yt-dlp provides it so the description
+  scanner can sort newest-first by real upload date.
 """
 
 from __future__ import annotations
@@ -32,11 +42,17 @@ def enumerate_public_upload_ids(
     channel: ChannelIdentity,
     socket_timeout: int,
     token,
-) -> tuple[set[str], list[str]]:
-    """Return deduped public upload IDs across videos/shorts/streams tabs."""
+) -> tuple[list[tuple[str, str | None]], list[str]]:
+    """Return deduped public uploads as [(video_id, upload_date|None)].
+
+    Order: yt-dlp tab order (videos -> shorts -> streams), deduplicated by
+    first occurrence across tabs. upload_date is the flat entry's
+    'upload_date' field (YYYYMMDD) when present, else None.
+    """
     import yt_dlp
 
-    source_page_ids: set[str] = set()
+    ordered: list[tuple[str, str | None]] = []
+    seen: set[str] = set()
     partials: list[str] = []
 
     for tab, url in (
@@ -57,7 +73,11 @@ def enumerate_public_upload_ids(
 
         for item in info.get("entries") or []:
             vid = item.get("id")
-            if is_valid_video_id(vid) and vid not in source_page_ids:
-                source_page_ids.add(vid)
+            if not is_valid_video_id(vid) or vid in seen:
+                continue
+            seen.add(vid)
+            # yt-dlp flat entries may carry upload_date as YYYYMMDD.
+            upload_date = item.get("upload_date")
+            ordered.append((vid, upload_date))
 
-    return source_page_ids, partials
+    return ordered, partials
