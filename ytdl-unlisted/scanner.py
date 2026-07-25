@@ -49,6 +49,11 @@ def run_scan(
     candidates: set[str] = set()
     evidence_pairs: list[tuple[str, Evidence]] = []
 
+    # Wrap the entire scan so a ScanCancelledError raised anywhere —
+    # during channel resolution, candidate collection, _as_completed(),
+    # or any raise_if_cancelled() check — always lands at the scan-state
+    # flip to CANCELLED rather than propagating out of run_scan and
+    # leaving the row stuck at RUNNING.
     try:
         token.raise_if_cancelled()
         parsed = parse_channel_input(raw_input)
@@ -57,12 +62,11 @@ def run_scan(
         _finish_cancelled(store, db_path, scan_id)
         return
     except Exception as exc:
-        import store as _store
-        _store.update_scan_state(
+        store.update_scan_state(
             db_path, scan_id, ScanState.FAILED,
             finished_at=datetime.now(UTC), error_count=1,
         )
-        _store.add_scan_error(
+        store.add_scan_error(
             db_path, scan_id, "channel", ErrorCode.EXTRACTOR_FAILURE,
             str(exc), None, datetime.now(UTC),
         )
@@ -210,39 +214,40 @@ def run_scan(
     validated = 0
     unlisted_matches = 0
     error_count = 0
-    for fut in _as_completed(future_map, token):
-        vid = future_map[fut]
-        try:
-            res = fut.result()
-        except ScanCancelledError:
-            _finish_cancelled(store, db_path, scan_id)
-            return
-        except Exception as exc:  # noqa: BLE001
-            error_count += 1
-            code, msg = classify_extraction_failure(exc, vid)
-            store.add_scan_error(
-                db_path, scan_id, "validation", code, msg, vid, datetime.now(UTC),
-            )
+    try:
+        for fut in _as_completed(future_map, token):
+            vid = future_map[fut]
+            try:
+                res = fut.result()
+            except Exception as exc:  # noqa: BLE001
+                error_count += 1
+                code, msg = classify_extraction_failure(exc, vid)
+                store.add_scan_error(
+                    db_path, scan_id, "validation", code, msg, vid, datetime.now(UTC),
+                )
+                store.add_snapshot(
+                    db_path, vid, scan_id, CurrentStatus.UNKNOWN, Ownership.UNKNOWN,
+                    Confidence.UNRESOLVED, None, None, datetime.now(UTC), code, msg,
+                )
+                continue
+            status, ownership, confidence, refreshed = finding_from_result(res)
+            if status == CurrentStatus.UNLISTED and ownership == Ownership.MATCHED:
+                unlisted_matches += 1
             store.add_snapshot(
-                db_path, vid, scan_id, CurrentStatus.UNKNOWN, Ownership.UNKNOWN,
-                Confidence.UNRESOLVED, None, None, datetime.now(UTC), code, msg,
+                db_path, vid, scan_id, status, ownership, confidence,
+                res.owner_channel_id, res.title, refreshed,
+                res.error_code, res.error_message,
             )
-            continue
-        status, ownership, confidence, refreshed = finding_from_result(res)
-        if status == CurrentStatus.UNLISTED and ownership == Ownership.MATCHED:
-            unlisted_matches += 1
-        store.add_snapshot(
-            db_path, vid, scan_id, status, ownership, confidence,
-            res.owner_channel_id, res.title, refreshed,
-            res.error_code, res.error_message,
-        )
-        if res.error_code is not None:
-            error_count += 1
-            store.add_scan_error(
-                db_path, scan_id, "validation", res.error_code,
-                res.error_message or "", vid, datetime.now(UTC),
-            )
-        validated += 1
+            if res.error_code is not None:
+                error_count += 1
+                store.add_scan_error(
+                    db_path, scan_id, "validation", res.error_code,
+                    res.error_message or "", vid, datetime.now(UTC),
+                )
+            validated += 1
+    except ScanCancelledError:
+        _finish_cancelled(store, db_path, scan_id)
+        return
 
     token.raise_if_cancelled()
     # NOTE: final_state is deliberately decoupled from error_count. A scan

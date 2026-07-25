@@ -174,3 +174,126 @@ def test_scan_records_error_when_resolution_fails(monkeypatch, settings, db):
     assert scan["state"] == ScanState.FAILED.value
     errs = store_mod.list_scan_errors(db, "scan_err")
     assert errs and errs[0]["source_name"] == "channel"
+
+
+def test_cancel_during_validation_marks_cancelled(monkeypatch, settings, db, channel):
+    """Cancelling mid-validation flips the scan to CANCELLED rather than
+    leaving the row stuck at RUNNING. Exercises the _as_completed()
+    generator path that previously propagated ScanCancelledError out of
+    run_scan without calling _finish_cancelled()."""
+    monkeypatch.setattr("sources.channel.resolve_channel", lambda parsed, to: channel)
+    monkeypatch.setattr("inputsafety.parse_channel_input", lambda raw: object())
+
+    monkeypatch.setattr(
+        "sources.playlists.enumerate_playlists", lambda c, to, token: [],
+    )
+    monkeypatch.setattr(
+        "sources.playlists.collect_playlist_candidates",
+        lambda c, pl, mi, mc, to, token: (
+            {"AAAAAAAAAAA", "BBBBBBBBBBB", "CCCCCCCCCCC"},
+            [
+                ("AAAAAAAAAAA", Evidence(type="public_playlist", source_url="u1",
+                                          observed_at=datetime.now(UTC), playlist_id="PL1")),
+                ("BBBBBBBBBBB", Evidence(type="public_playlist", source_url="u2",
+                                          observed_at=datetime.now(UTC), playlist_id="PL1")),
+                ("CCCCCCCCCCC", Evidence(type="public_playlist", source_url="u3",
+                                          observed_at=datetime.now(UTC), playlist_id="PL2")),
+            ],
+            [],
+        ),
+    )
+    monkeypatch.setattr(
+        "sources.uploads.enumerate_public_upload_ids", lambda c, to, token: (set(), [])
+    )
+    monkeypatch.setattr(
+        "sources.descriptions.collect_description_candidates",
+        lambda sp, ex, m, nf, to, r, token: (set(), [], []),
+    )
+
+    # Validation: cancel the token before any future resolves. We make the
+    # executor's submit record each call and never run, then cancel the
+    # token from the consumer side. Use a slow stub + cancel during _as_completed.
+    import jobs
+    mgr = jobs.get_manager(settings)
+    from concurrent.futures import Future
+    call_count = {"n": 0}
+
+    def slow_sync_submit(fn, *a, **kw):
+        call_count["n"] += 1
+        f = Future()
+        # Resolve with a normal result so _as_completed yields, but we cancel
+        # the token the moment the first future completes.
+        try:
+            f.set_result(fn(*a, **kw))
+        except Exception as exc:
+            f.set_exception(exc)
+        return f
+
+    monkeypatch.setattr(mgr.extract_executor, "submit", slow_sync_submit)
+
+    monkeypatch.setattr(
+        "scanner.validate_video_id",
+        lambda vid, target, *a, **kw: _res(vid, CurrentStatus.PUBLIC, Ownership.MATCHED),
+    )
+
+    token = CancellationToken()
+    store_mod.create_scan(db, "scan_cancel", "@test", None, None, datetime.now(UTC))
+
+    # Wrap _as_completed by cancelling the token on the first iteration via
+    # a monkeypatch on _as_completed itself.
+    import scanner
+    orig_as_completed = scanner._as_completed
+
+    def cancel_on_first(future_map, tok):
+        yielded = {"done": False}
+        for fut in orig_as_completed(future_map, tok):
+            if not yielded["done"]:
+                tok.cancel()
+                yielded["done"] = True
+            yield fut
+            # After yielding, the token check inside _as_completed raises
+            # ScanCancelledError on the next iteration, which run_scan's
+            # outer try should catch.
+
+    monkeypatch.setattr(scanner, "_as_completed", cancel_on_first)
+
+    scanner.run_scan(
+        "scan_cancel", "@test", settings, token, db,
+        enable_playlists=True, enable_descriptions=True, enable_wayback=False,
+    )
+    scan = store_mod.get_scan(db, "scan_cancel")
+    assert scan["state"] == ScanState.CANCELLED.value, \
+        f"expected cancelled, got {scan['state']}"
+
+
+def test_cancel_endpoint_finds_real_token(monkeypatch, settings, db):
+    """The cancel API uses JobManager.cancel(scan_id), which must find the
+    single token created in submit_scan — not a phantom token created
+    elsewhere. This guards the regression where app.py created a token AND
+    submit_scan created another, so cancellation cancelled the wrong one."""
+    import jobs
+    mgr = jobs.get_manager(settings)
+
+    # Simulate app.start_scan's correct flow: submit a job, then cancel
+    # via the public API and confirm the job observed the cancellation.
+    observed = {"cancelled": False}
+
+    def job(token_):
+        # Block until cancelled.
+        while not token_.is_set:
+            import time
+            time.sleep(0.01)
+        observed["cancelled"] = True
+
+    fut = mgr.submit_scan("scan_real_token", job)
+    # cancel via the public API (same path as the /cancel endpoint).
+    cancelled = mgr.cancel("scan_real_token")
+    assert cancelled, "cancel() returned False — token not found"
+    # The job should observe the real token within ~1s.
+    import time
+    deadline = time.time() + 1.0
+    while not observed["cancelled"] and time.time() < deadline:
+        time.sleep(0.02)
+    assert observed["cancelled"], "job did not observe cancellation; " \
+        "the cancel endpoint cancelled a phantom token"
+    fut.result()  # should return cleanly

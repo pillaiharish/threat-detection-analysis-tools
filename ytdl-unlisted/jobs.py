@@ -57,16 +57,27 @@ class JobManager:
         self._active_futures: dict[str, Future[Any]] = {}
 
     def submit_scan(
-        self, scan_id: str, fn: Callable[[], Any]
+        self,
+        scan_id: str,
+        fn: Callable[["CancellationToken"], Any],
     ) -> Future[Any]:
+        """Submit a scan for orchestration.
+
+        Exactly one CancellationToken is created here and passed *into* the
+        job via ``fn(token)``. Callers must NOT construct their own token and
+        must NOT touch ``self._tokens`` directly — the cancel endpoint calls
+        ``cancel(scan_id)``, which looks up this single token. This fixes a
+        previous bug where the app and the manager each created a token and
+        cancellation cancelled the wrong one.
+        """
         with self._lock:
-            if scan_id in self._active_futures:
-                raise ScanConflictError(f"scan {scan_id} already submitted")
+            if len(self._active_futures) >= self.settings.max_active_scans:
+                raise ScanConflictError("maximum active scans reached")
             token = CancellationToken()
             self._tokens[scan_id] = token
-            fut = self.scan_executor.submit(fn)
-            self._active_futures[scan_id] = fut
-            return fut
+            future = self.scan_executor.submit(fn, token)
+            self._active_futures[scan_id] = future
+            return future
 
     def token_for(self, scan_id: str) -> CancellationToken | None:
         with self._lock:

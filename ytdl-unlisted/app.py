@@ -86,13 +86,6 @@ def create_app() -> Flask:
 
         manager = get_manager(settings)
 
-        from jobs import CancellationToken
-        # Create the cancellation token before submitting so the UI can
-        # cancel even before run_scan has created the scan row.
-        with manager._lock:  # type: ignore[attr-defined]
-            manager._tokens[scan_id] = CancellationToken()
-            token = manager._tokens[scan_id]
-
         # Create a placeholder scan row so GET /scan/<id> works immediately
         # and the HTMX poll view renders while the job starts. run_scan()
         # will later UPDATE this row with the resolved channel id/title.
@@ -102,7 +95,11 @@ def create_app() -> Flask:
         # Mark it queued until run_scan flips it to running + fills channel.
         store.update_scan_state(DB_PATH, scan_id, ScanState.QUEUED)
 
-        def job():
+        # The token is created by JobManager.submit_scan and passed *into*
+        # the job via closure. We never touch manager._tokens here — the
+        # cancel endpoint calls manager.cancel(scan_id) which finds the one
+        # real token that actually drives the scan.
+        def job(token):
             try:
                 run_scan(
                     scan_id, raw, settings, token, DB_PATH,
