@@ -83,6 +83,26 @@ def app_client(tmp_path, monkeypatch):
     return fresh.test_client(), db
 
 
+def test_scan_error_fragment_escapes_attacker_input(app_client):
+    """The manual error fragment must HTML-escape the message. An invalid
+    channel input whose path contains markup must appear escaped in the 400
+    response, not reflected as live HTML. Guards the previous f-string bug.
+
+    We feed a URL whose path starts with an unsupported prefix so the parser
+    raises InvalidChannelInputError echoing the path via {path!r}; that
+    echo is what previously flowed raw into the error fragment.
+    """
+    client, _ = app_client
+    r = client.post("/scan", data={"channel": "https://www.youtube.com/<script>alert(1)</script>"})
+    assert r.status_code == 400
+    body = r.get_data(as_text=True)
+    # The literal tag must NOT be present; the escaped form must be.
+    assert "<script>alert(1)</script>" not in body
+    assert "&lt;script&gt;" in body
+    # The card still renders the safe markup around it.
+    assert "Could not start scan" in body
+
+
 def test_render_compresses_grouped_errors_and_preserves_items(app_client):
     client, db = app_client
     now = datetime.now(UTC)

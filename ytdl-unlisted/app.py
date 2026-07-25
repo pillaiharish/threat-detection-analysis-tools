@@ -238,11 +238,10 @@ def _group_scan_errors(errors: list[dict]) -> list[dict]:
 
 
 def _scan_error_fragment(msg: str) -> Response:
-    html = (
-        '<div class="card scan-error"><h2>Could not start scan</h2>'
-        f'<p class="err">{msg}</p>'
-        '<p><a href="/">← back</a></p></div>'
-    )
+    # Render through Jinja so the message is auto-escaped. Previously this
+    # interpolated msg into an f-string, reflecting attacker-controlled path
+    # text into the response (HTML injection).
+    html = render_template("fragments/scan_error.html", msg=msg)
     return Response(html, status=400, mimetype="text/html")
 
 
