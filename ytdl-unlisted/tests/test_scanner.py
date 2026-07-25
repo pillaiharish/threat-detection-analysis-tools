@@ -18,6 +18,7 @@ def settings(tmp_path):
         enable_playlists=True, enable_description_scan=True,
         max_description_videos=250, description_scan_newest_first=True,
         max_wayback_captures=1000, wayback_timeout=10,
+        wayback_from=None, wayback_to=None, max_wayback_pages=5,
         socket_timeout=20, retries=2, extractor_retries=2,
         snapshot_stale_days=30,
     )

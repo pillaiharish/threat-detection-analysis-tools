@@ -164,6 +164,9 @@ def run_scan(
             wb_cands, wb_pairs, wb_partials = wayback_source.collect_wayback_candidates(
                 channel, candidates, settings.max_wayback_captures,
                 settings.wayback_timeout, token,
+                from_date=settings.wayback_from,
+                to_date=settings.wayback_to,
+                max_pages=settings.max_wayback_pages,
             )
             candidates |= wb_cands
             evidence_pairs.extend(wb_pairs)

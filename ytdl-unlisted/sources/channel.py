@@ -96,9 +96,13 @@ def resolve_channel(
 
 
 def _extract_handle(info: dict[str, Any]) -> str | None:
-    """Best-effort handle extraction from a yt-dlp channel info dict."""
+    """Best-effort handle extraction from a yt-dlp channel info dict.
+
+    Returns '@name' (no leading slash) so callers can build URLs as
+    f'www.youtube.com/{handle}' without producing a double slash.
+    """
     url = info.get("uploader_url") or info.get("channel_url") or ""
     if "/@" in url:
         seg = url.split("/@", 1)[1]
-        return "/@" + seg.rstrip("/").split("/")[0]
+        return "@" + seg.rstrip("/").split("/")[0]
     return None

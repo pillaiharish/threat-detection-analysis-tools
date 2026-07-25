@@ -41,6 +41,9 @@ class Settings:
 
     max_wayback_captures: int
     wayback_timeout: int
+    wayback_from: str | None    # YYYYMMDD lower bound (inclusive), or None
+    wayback_to: str | None      # YYYYMMDD upper bound (inclusive), or None
+    max_wayback_pages: int      # max CDX pagination requests per URL pattern
 
     socket_timeout: int
     retries: int
@@ -51,6 +54,13 @@ class Settings:
     @property
     def snapshot_ttl_seconds(self) -> int:
         return self.snapshot_stale_days * 86_400
+
+
+def _opt_str(name: str) -> str | None:
+    raw = os.environ.get(name)
+    if raw is None or raw.strip() == "":
+        return None
+    return raw.strip()
 
 
 def load_settings(env: dict[str, str] | None = None) -> Settings:
@@ -71,6 +81,9 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         description_scan_newest_first=_bool("DESCRIPTION_SCAN_NEWEST_FIRST", True),
         max_wayback_captures=_int("MAX_WAYBACK_CAPTURES", 1000),
         wayback_timeout=_int("WAYBACK_TIMEOUT", 30),
+        wayback_from=_opt_str("WAYBACK_FROM"),
+        wayback_to=_opt_str("WAYBACK_TO"),
+        max_wayback_pages=_int("MAX_WAYBACK_PAGES", 5),
         socket_timeout=_int("SOCKET_TIMEOUT", 20),
         retries=_int("RETRIES", 2),
         extractor_retries=_int("EXTRACTOR_RETRIES", 2),
