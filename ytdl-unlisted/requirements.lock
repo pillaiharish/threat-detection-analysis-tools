@@ -1,0 +1,8 @@
+# ytdl-unlisted — pinned dependency lock.
+# Regenerate after any change with `pip-compile requirements.in` (see README).
+# Versions below are the versions used in testing; replace as needed.
+yt-dlp==2024.12.13
+Flask==3.1.0
+httpx==0.28.1
+selectolax==0.3.27
+python-dotenv==1.0.1

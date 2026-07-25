@@ -1,0 +1,41 @@
+{% if findings %}
+<section class="findings">
+  <h3>Findings ({{ findings|length }})</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>Video id</th><th>Title</th><th>Status</th><th>Ownership</th>
+        <th>Confidence</th><th>Evidence</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for f in findings %}
+      <tr class="row-{{ f.confidence }}">
+        <td><a href="{{ f.watch_url }}" target="_blank" rel="noopener">{{ f.video_id }}</a></td>
+        <td>{{ f.title or "—" }}</td>
+        <td><span class="status status-{{ f.current_status }}">{{ f.current_status }}</span></td>
+        <td><span class="ownership ownership-{{ f.ownership }}">{{ f.ownership }}</span></td>
+        <td><span class="confidence confidence-{{ f.confidence }}">{{ f.confidence }}</span></td>
+        <td>
+          {% if f.evidence %}
+          <ul class="evidence">
+            {% for e in f.evidence %}
+              <li><span class="ev-type">{{ e.evidence_type }}</span>
+                {% if e.playlist_title %} — {{ e.playlist_title }}{% endif %}
+                {% if e.archive_timestamp %} ({{ e.archive_timestamp }}){% endif %}
+                <a href="{{ e.source_url }}" target="_blank" rel="noopener">link</a>
+              </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+            —
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% elif scan and scan.state in ("completed", "partial") %}
+<p>No candidates discovered by the selected sources for this scan.</p>
+{% endif %}
