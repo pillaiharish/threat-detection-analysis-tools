@@ -113,12 +113,53 @@ error messages are auto-escaped by Jinja.
 
 ## Tests
 
+Three tiers. The first two are required gates; the third is optional
+and network-dependent and may legitimately fail without an application
+regression.
+
+### 1. Python unit tests (required)
+
 ```bash
 pip install -r requirements-dev.txt
 pytest tests/
 ```
 
-Tests use mocked yt-dlp and httpx responses and make no network calls.
+Uses mocked yt-dlp and httpx responses; no network calls.
+
+### 2. Deterministic Puppeteer e2e (required)
+
+```bash
+cd tests/e2e
+npm ci                       # reproducible install via package-lock.json
+npm run smoke                # mocked yt-dlp; drives Chrome through the HTMX UI
+```
+
+Verifies the full HTTP → scanner → SQLite → HTMX-render → CSV/JSON-export
+path, including the ownership-fix classification and CSV formula-injection
+sanitisation. yt-dlp is stubbed so the run is deterministic and never
+touches the network.
+
+### 3. Live YouTube extraction (optional, manual)
+
+```bash
+cd tests/e2e && npm run real     # real yt-dlp against a small public channel
+```
+
+Treats `completed`/`partial` as pass; treats rate-limited / bot-challenge /
+extractor warnings as a logged `ErrorCode`-classified outcome, not a
+failure. Do not run this on every pull request — it depends on YouTube,
+yt-dlp extractor compatibility, network conditions and PO-token behaviour.
+
+## Live-scan operational notes
+
+A successful scan may populate `scan_errors` with PO-token or
+"Requested format is not available" warnings emitted by yt-dlp while
+metadata extraction still completes. These are operational evidence,
+not scan failures: the scan's `completed`/`partial` state is driven by
+metadata-verification success and partial-result limits, never by the
+absence of format-related warnings. Per-error rows are preserved verbatim
+in SQLite; the UI groups equivalent `(source, error_code)` events for
+readability while retaining every original item inside a disclosure.
 
 ## Updating yt-dlp
 
