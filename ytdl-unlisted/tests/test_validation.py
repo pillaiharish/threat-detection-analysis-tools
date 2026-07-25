@@ -118,3 +118,67 @@ def test_classify_extraction_failure_unknown():
     from errors import classify_extraction_failure
     code, _ = classify_extraction_failure(ValueError("something odd"), "v")
     assert code == ErrorCode.EXTRACTOR_FAILURE
+
+
+def test_classify_does_not_match_bare_age_in_webpage():
+    """Regression: the prior classifier had a bare 'age' hint that matched
+    'webpage'. The classifier must NOT misclassify unrelated text as
+    age-restricted."""
+    from errors import classify_extraction_failure
+    code, _ = classify_extraction_failure(
+        RuntimeError("Requested webpage could not be loaded"), "v",
+    )
+    assert code != ErrorCode.AGE_RESTRICTED
+    # Falls through to the generic extractor failure (or network_failure on
+    # 'connection' — this msg has neither, so EXTRACTOR_FAILURE).
+    assert code == ErrorCode.EXTRACTOR_FAILURE
+
+
+def test_classify_bot_challenge_specific_phrase():
+    from errors import classify_extraction_failure
+    code, _ = classify_extraction_failure(
+        RuntimeError("Sign in to confirm you're not a bot"), "v",
+    )
+    assert code == ErrorCode.BOT_CHALLENGE
+
+
+def test_classify_age_restricted_specific_phrase():
+    from errors import classify_extraction_failure
+    code, _ = classify_extraction_failure(
+        RuntimeError("This video is age-restricted"), "v",
+    )
+    assert code == ErrorCode.AGE_RESTRICTED
+
+
+def test_stage_b_options_have_ignoreerrors_false():
+    """Stage B validation must set ignoreerrors=False so private/login
+    errors propagate as exceptions to the classifier instead of becoming
+    None (which got misclassified as not_found)."""
+    from validation import _ytdlp_options
+    opts = _ytdlp_options(socket_timeout=20, retries=2, extractor_retries=2)
+    assert opts["ignoreerrors"] is False
+
+
+def test_stage_b_classifies_private_when_exception_propagates(monkeypatch):
+    """End-to-end-ish: _ytdlp_options(ignoreerrors=False) lets a private
+    video exception from yt-dlp reach the classifier -> ErrorCode.PRIVATE,
+    not the generic not_found the prior ignoreerrors=True path produced."""
+    import yt_dlp
+    from validation import validate_video_id
+
+    class _PrivateYDL:
+        def __init__(self, opts):
+            # Confirm the fix is actually in effect at the call site.
+            assert opts["ignoreerrors"] is False
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def extract_info(self, url, download=False):
+            raise RuntimeError("This video is private. Sign in if you've been given access.")
+
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", _PrivateYDL)
+    res = validate_video_id(
+        "vid", "UCtarget", socket_timeout=20, retries=2, extractor_retries=2,
+    )
+    assert res.error_code == ErrorCode.PRIVATE
+    assert res.current_status == CurrentStatus.UNAVAILABLE
+    assert res.ownership == Ownership.UNKNOWN

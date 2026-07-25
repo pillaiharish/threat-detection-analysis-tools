@@ -28,7 +28,12 @@ def _ytdlp_options(socket_timeout: int, retries: int, extractor_retries: int) ->
         "retries": retries,
         "extractor_retries": extractor_retries,
         "fragment_retries": 0,
-        "ignoreerrors": True,
+        # NOTE: ignoreerrors=False for Stage B validation. With True, a
+        # private/login-required/etc. video can silently return None and be
+        # classified as a generic not_found rather than its real ErrorCode.
+        # Stage A flat collection keeps ignoreerrors=True so a single bad
+        # playlist entry doesn't abort the whole enumeration.
+        "ignoreerrors": False,
     }
 
 

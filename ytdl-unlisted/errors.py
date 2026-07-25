@@ -27,23 +27,34 @@ class ChannelResolutionError(ScannerError):
     """A channel could not be resolved to a canonical identity."""
 
 
+# yt-dlp error-text -> ErrorCode hints. Ordered specific-first so a more
+# precise match wins over a looser one. All comparisons are lowercase
+# substring containment. We deliberately AVOID bare tokens like "age",
+# "bot", "429" that match unrelated words ("webpage", "bot" in URLs, etc.).
 _YTDLP_HINTS: tuple[tuple[str, ErrorCode], ...] = (
-    ("Private video", ErrorCode.PRIVATE),
-    ("This video is private", ErrorCode.PRIVATE),
-    ("Login required", ErrorCode.LOGIN_REQUIRED),
-    ("Sign in to confirm", ErrorCode.LOGIN_REQUIRED),
-    ("age", ErrorCode.AGE_RESTRICTED),
-    ("Age-restricted", ErrorCode.AGE_RESTRICTED),
-    ("not available in your country", ErrorCode.GEO_BLOCKED),
-    ("Video unavailable", ErrorCode.NOT_FOUND),
-    ("This video is not available", ErrorCode.NOT_FOUND),
+    # Bot challenge / PO-token sign-in wall — most specific.
+    ("sign in to confirm you're not a bot", ErrorCode.BOT_CHALLENGE),
+    ("sign in to confirm", ErrorCode.BOT_CHALLENGE),
+    # Membership.
     ("members-only", ErrorCode.MEMBERS_ONLY),
-    ("Members-only", ErrorCode.MEMBERS_ONLY),
-    ("bot", ErrorCode.BOT_CHALLENGE),
+    # Age restriction — use the specific phrases, never the bare "age".
+    ("age-restricted", ErrorCode.AGE_RESTRICTED),
+    ("confirm your age", ErrorCode.AGE_RESTRICTED),
+    # Privacy / login.
+    ("private video", ErrorCode.PRIVATE),
+    ("this video is private", ErrorCode.PRIVATE),
+    ("login required", ErrorCode.LOGIN_REQUIRED),
+    ("sign in if you've been given access", ErrorCode.PRIVATE),
+    # Geo.
+    ("not available in your country", ErrorCode.GEO_BLOCKED),
+    # Not found / unavailable (keep the specific phrase).
+    ("video unavailable", ErrorCode.NOT_FOUND),
+    ("this video is not available", ErrorCode.NOT_FOUND),
+    # Rate limiting — use the specific HTTP status text, not bare "429".
+    ("http error 429", ErrorCode.RATE_LIMITED),
     ("too many requests", ErrorCode.RATE_LIMITED),
-    ("429", ErrorCode.RATE_LIMITED),
-    ("HTTP Error 404", ErrorCode.NOT_FOUND),
-    ("Video not found", ErrorCode.NOT_FOUND),
+    ("http error 404", ErrorCode.NOT_FOUND),
+    ("video not found", ErrorCode.NOT_FOUND),
 )
 
 
