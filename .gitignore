@@ -197,3 +197,27 @@ gcp-ip-logger/server
 # ------------------------------------------------------------------
 port-scanner/port-scanner
 port-scanner/port_scanner.log
+
+# ------------------------------------------------------------------
+# mac-changer build artifacts
+# ------------------------------------------------------------------
+mac-changer/mac-changer
+mac-changer/mac-changer.exe
+
+# ------------------------------------------------------------------
+# AI coding-assistant files (not project source)
+# ------------------------------------------------------------------
+AGENTS.md
+CLAUDE.md
+.cursor/
+.opencode/
+.aider*
+.github/copilot-instructions.md
+.codeium*
+.tabnine*
+.continue/
+
+# ------------------------------------------------------------------
+# Editor local history (VSCode Local History extension)
+# ------------------------------------------------------------------
+.history/
