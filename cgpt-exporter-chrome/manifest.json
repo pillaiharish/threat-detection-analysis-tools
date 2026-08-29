@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "ChatGPT Full Conversation Exporter",
+  "version": "2.0",
+  "description": "Export a ChatGPT conversation to a downloadable ZIP containing HTML, Markdown, PDF, or JSON plus an attachments/ folder with all images and files.",
+  "permissions": ["activeTab", "scripting", "downloads"],
+  "host_permissions": ["https://chatgpt.com/*"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": "icon.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://chatgpt.com/*"],
+      "js": ["jszip.min.js", "content.js"]
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["html2canvas.min.js", "jspdf.umd.min.js"],
+      "matches": ["https://chatgpt.com/*"]
+    }
+  ]
+}

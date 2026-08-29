@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>ChatGPT Exporter</title>
+  <style>
+    :root { color-scheme: light; }
+    body {
+      width: 232px; margin: 0; padding: 12px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      font-size: 13px; background: #f7f7f8; color: #1f2328;
+    }
+    h1 { font-size: 14px; font-weight: 600; margin: 0 0 10px; text-align: center; }
+    .group { display: flex; flex-direction: column; gap: 6px; }
+    .label { font-size: 11px; color: #57606a; margin: 6px 2px 2px; text-transform: uppercase; letter-spacing: 0.04em; }
+    button {
+      appearance: none; border: 1px solid #d0d7de; background: #fff; color: #1f2328;
+      padding: 8px 10px; border-radius: 8px; font-size: 13px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    button:hover { background: #f0f3f6; border-color: #b1bac4; }
+    button[data-format="html"] { color: #0969da; }
+    button[data-format="md"]   { color: #6639ba; }
+    button[data-format="pdf"]  { color: #cf222e; }
+    button[data-format="json"] { color: #1a7f37; }
+    .note { font-size: 10px; color: #6e7781; margin-top: 10px; text-align: center; line-height: 1.4; }
+    .busy { opacity: 0.6; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <h1>⬇️ Export ChatGPT Chat</h1>
+  <div class="label">Choose one format</div>
+  <div class="group" id="group">
+    <button data-format="html">🌐  HTML  (.zip)</button>
+    <button data-format="md">📜  Markdown  (.zip)</button>
+    <button data-format="pdf">📄  PDF  (.zip)</button>
+    <button data-format="json">{ }  JSON  (.zip)</button>
+  </div>
+  <p class="note">ZIP includes the conversation file plus <code>attachments/</code> with all images and downloaded files.</p>
+  <script src="popup.js"></script>
+</body>
+</html>

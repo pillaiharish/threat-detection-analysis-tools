@@ -1,0 +1,9 @@
+# Local caches / IDE / OS
+.DS_Store
+.history/
+node_modules/
+
+# Test artifacts (kept locally for verification, never committed)
+*.zip
+cgpt-screens/
+tests-ignore-add/
