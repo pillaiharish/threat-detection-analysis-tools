@@ -1,0 +1,4 @@
+/* Imported transitively by style.css — tests the @import recursion. */
+.article-note { font-size: 13px; color: #0969da; }
+figure { margin: 1.5rem 0; }
+figcaption { font-size: 12px; color: #777; }

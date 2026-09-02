@@ -1,0 +1,17 @@
+/* Fixture stylesheet. Its url() refs must be rebased against this file's
+   own URL and inlined as data: URLs. */
+@import url("style-extra.css");
+
+body {
+  font-family: Georgia, serif;
+  background: #fcfcfc url("img/blue.png") no-repeat fixed;
+  color: #222;
+}
+nav, aside, footer { font-family: sans-serif; font-size: 12px; color: #888; }
+article { max-width: 640px; margin: 2rem auto; line-height: 1.7; }
+h1 { color: #333; }
+.intro { font-style: italic; }
+pre { background: #f4f4f4; padding: 12px; border-radius: 6px; overflow-x: auto; }
+table { border-collapse: collapse; }
+th, td { border: 1px solid #ccc; padding: 6px 12px; }
+blockquote { border-left: 3px solid #ccc; padding-left: 14px; color: #666; }

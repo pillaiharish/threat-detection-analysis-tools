@@ -1,0 +1,12 @@
+{
+  "name": "page-saver-chrome-tests",
+  "version": "0.1.0",
+  "private": true,
+  "description": "jsdom smoke tests for page-saver-chrome capture pipeline",
+  "scripts": {
+    "test": "node tests/smoke.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.0"
+  }
+}

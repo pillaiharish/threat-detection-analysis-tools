@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body {
+      width: 300px; margin: 0; padding: 14px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 13px; color: #1f2328;
+    }
+    h1 { font-size: 14px; margin: 0 0 10px; }
+    .mode-row { display: flex; gap: 6px; margin-bottom: 12px; }
+    .mode-row button {
+      flex: 1; padding: 6px 4px; border: 1px solid #d0d7de; border-radius: 6px;
+      background: #f6f8fa; cursor: pointer; font-size: 12px;
+    }
+    .mode-row button.active { background: #0969da; color: #fff; border-color: #0969da; }
+    .fmt-group { display: flex; flex-direction: column; gap: 8px; }
+    .fmt-group button {
+      padding: 8px; border: 1px solid #d0d7de; border-radius: 6px;
+      background: #f6f8fa; cursor: pointer; font-size: 13px; text-align: left;
+    }
+    .fmt-group button:hover { background: #eaeef2; }
+    .fmt-group button:disabled { opacity: 0.5; cursor: wait; }
+    #status { margin-top: 10px; min-height: 16px; color: #57606a; font-size: 12px; }
+    #status.ok { color: #1a7f37; }
+    #status.err { color: #cf222e; }
+  </style>
+</head>
+<body>
+  <h1>Page Saver</h1>
+  <div class="mode-row">
+    <button id="mode-full">Full page</button>
+    <button id="mode-article">Article only</button>
+  </div>
+  <div class="fmt-group">
+    <button data-format="html">Save as HTML (self-contained)</button>
+    <button data-format="md">Save as Markdown</button>
+    <button data-format="pdf">Save as PDF</button>
+  </div>
+  <div id="status"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

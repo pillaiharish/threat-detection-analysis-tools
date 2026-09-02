@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<!-- page-saver test fixture: exercises the whole capture pipeline.
+     Serve with:  python3 -m http.server 8123   (from test-fixtures/)
+     then open http://localhost:8123/capture-test.html and save via the popup. -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Page Saver Capture Test — Fixtures Galore</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- @import chain: style-extra.css must be inlined transitively -->
+  <script>
+    // must be stripped from the export
+    console.log('evil script that must not survive');
+    window.globalMarker = 'i-was-here';
+  </script>
+</head>
+<body>
+  <nav><a href="/home">Home</a> <a href="/about">About</a></nav>
+
+  <article>
+    <h1>A Deep Dive Into DOM Capture</h1>
+    <p class="intro">This paragraph has <strong>bold</strong>, <em>italic</em>,
+      a <a href="https://example.com/docs">link</a>, and
+      <code>inline code</code>.</p>
+
+    <figure>
+      <img src="img/red.png" alt="red box">
+      <figcaption>Figure 1: a red box, inlined as a data: URL.</figcaption>
+    </figure>
+
+    <!-- lazy-loaded image: srcset with multiple resolutions -->
+    <p><img src="img/tiny.png"
+            srcset="img/tiny.png 4w, img/blue.png 80w"
+            sizes="80px"
+            alt="srcset image" loading="lazy"></p>
+
+    <!-- data-src lazy pattern used by Medium-style sites -->
+    <p><img data-src="img/lazy.png" class="progressiveMedia-image" alt="lazy green box"></p>
+
+    <h2>Code</h2>
+    <pre><code class="language-python">def hello():
+    print("hello, world")</code></pre>
+
+    <h2>Table</h2>
+    <table>
+      <thead><tr><th>Format</th><th>Engine</th></tr></thead>
+      <tbody>
+        <tr><td>html</td><td>DOM clone + inlining</td></tr>
+        <tr><td>md</td><td>Turndown</td></tr>
+        <tr><td>pdf</td><td>html2canvas + jsPDF</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Quotes and lists</h2>
+    <blockquote>Anyone who quotes a quote is quoting.</blockquote>
+    <ul><li>one</li><li>two</li><li>three</li></ul>
+    <ol><li>first</li><li>second</li></ol>
+
+    <p>Text that must survive article extraction and scoring: this article
+      has enough words words words to score well above any navigation bars
+      that could otherwise confuse the extractor, more words more words
+      more words more words more words more words more words.</p>
+  </article>
+
+  <aside>Related links: never in article mode</aside>
+  <footer>© fixture footer</footer>
+  <!-- an HTML comment that must be stripped -->
+</body>
+</html>
